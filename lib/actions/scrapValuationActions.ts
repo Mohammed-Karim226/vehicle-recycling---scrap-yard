@@ -12,6 +12,7 @@ import {
 } from '@/lib/validation/schemas'
 import type { ScrapValuation, ScrapQuoteStatus } from '@prisma/client'
 import { lookupVehicle, DVLAError, type DVLAVehicleResponse, estimateWeightKg } from '@/lib/dvla'
+import { lookupMOTVehicleIdentity } from '@/lib/mot'
 import type { ScrapVehicleDetails } from '@/types/types'
 import { enforceRateLimit } from '@/lib/security/rateLimit'
 import { getScrapQuoteHourlyLimit } from '@/lib/env'
@@ -78,7 +79,7 @@ function getFirstRegistrationDate({ monthOfFirstRegistration, yearOfFirstRegistr
 
 export async function generateScrapValuation(
   registration: string,
-  postcode: string
+  postcode: string,
 ): Promise<GeneratedScrapValuation | { error: string }> {
   try {
     return await withActionError('generateScrapValuation', async () => {
@@ -114,13 +115,11 @@ export async function generateScrapValuation(
         throw new AppError('Vehicle details are temporarily unavailable. Please try again shortly.', 'VEHICLE_LOOKUP_UNAVAILABLE', 503)
       }
 
-      const make = dvlaData.make || 'Unknown'
+      const motIdentityLookup = lookupMOTVehicleIdentity(parsed.data.registration)
       const colour = dvlaData.colour || 'Unknown'
       const fuelType = dvlaData.fuelType || 'Unknown'
       const engineCapacityCc = dvlaData.engineCapacity
       const engineSizeStr = engineCapacityCc ? `${(engineCapacityCc / 1000).toFixed(1)}L` : 'Unknown'
-
-      const vehicleName = dvlaData.yearOfManufacture ? `${make} ${dvlaData.yearOfManufacture}` : make
 
       // Calculate weight
       const weightKg = estimateWeightKg(engineCapacityCc, fuelType)
@@ -156,6 +155,12 @@ export async function generateScrapValuation(
 
       // Ensure minimum value of £50
       if (estimatedValue < 50) estimatedValue = 50
+
+      const motIdentity = await motIdentityLookup
+      const make = dvlaData.make || motIdentity?.make
+      const model = motIdentity?.model
+      const yearOfManufacture = dvlaData.yearOfManufacture ?? motIdentity?.yearOfManufacture
+      const vehicleName = [make || 'Unknown', model, yearOfManufacture].filter(Boolean).join(' ')
 
       // Construct notes from DVLA data
       const notesLines = [
@@ -194,8 +199,10 @@ export async function generateScrapValuation(
         colour,
         defects: [],
         vehicleDetails: {
+          make,
+          model,
           engineCapacityCc,
-          yearOfManufacture: dvlaData.yearOfManufacture,
+          yearOfManufacture,
           firstRegistered: getFirstRegistrationDate(dvlaData),
           wheelPlan: dvlaData.wheelplan,
           typeApproval: dvlaData.typeApproval,

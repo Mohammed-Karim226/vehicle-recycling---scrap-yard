@@ -144,7 +144,7 @@ export const INITIAL_VEHICLE_FORM: NewVehicleFormData = {
   }),
   status: "In Yard" as const,
   color: "",
-  image: "https://images.unsplash.com/photo-1503376780353-7e6692767b70?q=80&w=600&auto=format&fit=crop",
+  image: "",
 };
 
 export const INITIAL_PRICE_FORM: NewPriceFormData = {

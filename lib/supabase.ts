@@ -1,8 +1,26 @@
 import "server-only";
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getEnv, isSupabaseConfigured } from "@/lib/env";
 
 let cachedClient: SupabaseClient | null = null;
+let storageClient: SupabaseClient["storage"] | undefined;
+
+export function getSupabaseStorageClient(): SupabaseClient["storage"] {
+  if (storageClient) return storageClient;
+
+  const url = getEnv().NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !serviceRoleKey) {
+    throw new Error(
+      "Image storage is not configured. Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
+    );
+  }
+
+  storageClient = createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  }).storage;
+  return storageClient;
+}
 
 export function getSupabaseClient(): SupabaseClient {
   if (cachedClient) return cachedClient;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isVehicleImagePath, VEHICLE_IMAGE_URL_PREFIX } from "../vehicleImagePaths";
 
 export const uuidSchema = z
   .string()
@@ -61,7 +62,11 @@ export const vehicleYardCreateSchema = z.object({
   year: z.number().int().min(1900).max(new Date().getFullYear() + 1),
   trim: z.string().trim().min(1).max(100),
   status: z.enum(["In_Yard", "Dismantled", "Scrapped"]).default("In_Yard"),
-  image: z.string().url().max(2048),
+  image: z.union([
+    z.literal(""),
+    z.string().url().max(2048),
+    z.string().refine((value) => isVehicleImagePath(value, VEHICLE_IMAGE_URL_PREFIX)),
+  ]),
   color: z.string().trim().min(1).max(100),
 });
 

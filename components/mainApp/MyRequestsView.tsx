@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { RefreshCw, AlertCircle, Clock, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { formatDateTime } from "@/lib/formatDateTime";
 
 import {
   getRequestsByIds,
@@ -345,7 +346,7 @@ export default function MyRequestsView() {
                       </div>
                       <div className="flex items-center space-x-1">
                         <Clock className="h-3 w-3" />
-                        <span>{new Date(val.timestamp).toLocaleString()}</span>
+                        <span>{formatDateTime(val.timestamp)}</span>
                       </div>
                     </div>
                   </motion.div>

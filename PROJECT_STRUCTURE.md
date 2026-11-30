@@ -151,8 +151,7 @@ The frontend is composed of tab-based views in the main app shell, while the bus
 - `lib/whatsapp.ts`  
   WhatsApp notification helper integration layer.
 
-- `lib/mockData.ts`  
-  Seed/mock data support for development or prototype states.
+- `lib/partCategories.ts` lists the categories on the custom part request form.
 
 - `lib/utils.ts`  
   Small general-purpose utility functions.
@@ -160,9 +159,6 @@ The frontend is composed of tab-based views in the main app shell, while the bus
 ### Database schema
 - `prisma/schema.prisma`  
   Main database schema with all entities and enums. This is the canonical model of the business domain.
-
-- `prisma/seed.ts`  
-  Seed script used to preload the database with default pricing or sample data.
 
 - `prisma/migrations/*`  
   Versioned database migrations.

@@ -2,7 +2,6 @@
 
 import React, { useState, useMemo, useCallback, useRef, useEffect, memo } from "react";
 import { motion } from "motion/react";
-import Image from "next/image";
 import { Search, Sliders, Trash2, Plus, RefreshCw, Calendar as CalendarIcon } from "lucide-react";
 import { useForm, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -21,6 +20,7 @@ import {
 import { Field, FieldLabel, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { uploadImage } from "@/lib/storage";
+import VehiclePhoto from "../VehiclePhoto";
 
 // ────────────────────────────────────────────────────────────
 // Zod Schema
@@ -100,13 +100,10 @@ const VehicleCard = memo(function VehicleCard({
     >
       <div className="flex gap-4 p-4">
         <div className="relative h-16 w-20 overflow-hidden rounded-lg border border-white/10 shrink-0">
-          <Image
+          <VehiclePhoto
             src={vehicle.image}
             alt={`${vehicle.make} ${vehicle.model}`}
-            referrerPolicy="no-referrer"
-            fill
             sizes="80px"
-            unoptimized
             className="object-cover"
           />
         </div>
@@ -485,7 +482,6 @@ const AddVehicleForm = memo(function AddVehicleForm({
                         field.onChange(e.target.value);
                         setImagePreview(e.target.value);
                       }}
-                      placeholder="https://images.unsplash.com/..."
                       className="bg-slate-950 border border-white/5 rounded-lg px-2.5 py-1.5 text-[10px] text-slate-300 font-mono focus-visible:ring-red-500 focus-visible:border-red-500 h-8"
                     />
                   </div>
@@ -493,17 +489,13 @@ const AddVehicleForm = memo(function AddVehicleForm({
                   {(imagePreview || field.value) && (
                     <div className="mt-1 flex items-center gap-2">
                       <div className="relative h-8 w-10 overflow-hidden rounded border border-white/10">
-                        <Image
+                        <VehiclePhoto
                           src={imagePreview || field.value || INITIAL_VEHICLE_FORM.image}
-                          alt="Preview"
-                          referrerPolicy="no-referrer"
-                          fill
+                          alt="Vehicle photo preview"
                           sizes="40px"
-                          unoptimized
                           className="object-cover"
                         />
                       </div>
-                      <span className="text-[8px] text-emerald-400 font-mono">Image loaded</span>
                     </div>
                   )}
                 </div>

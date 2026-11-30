@@ -3,6 +3,7 @@
 import React, { useState, useCallback, memo } from "react";
 import { Plus, Save, Trash2, RefreshCw } from "lucide-react";
 import type { ScrapMetalPrice } from "@/types/types";
+import { formatDateTime } from "@/lib/formatDateTime";
 import { NewPriceFormData, INITIAL_PRICE_FORM } from "./useAdminData";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -174,7 +175,7 @@ const PriceRowCard = memo(function PriceRowCard({
             </p>
             {price.updatedAt && (
               <p className="text-[10px] text-slate-600 font-mono">
-                Last updated: {new Date(price.updatedAt).toLocaleString()}
+                Last updated: {formatDateTime(price.updatedAt)}
               </p>
             )}
           </div>

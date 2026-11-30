@@ -42,13 +42,11 @@ const envSchema = z
     DVSA_TOKEN_URL: z.string().url().optional(),
   })
   .superRefine((data, ctx) => {
-    const hasUrl = Boolean(data.NEXT_PUBLIC_SUPABASE_URL);
-    const hasKey = Boolean(data.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-    if (hasUrl !== hasKey) {
+    if (data.NEXT_PUBLIC_SUPABASE_ANON_KEY && !data.NEXT_PUBLIC_SUPABASE_URL) {
       ctx.addIssue({
         code: "custom",
         message:
-          "NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY must both be set or both omitted",
+          "NEXT_PUBLIC_SUPABASE_URL is required when NEXT_PUBLIC_SUPABASE_ANON_KEY is set",
         path: ["NEXT_PUBLIC_SUPABASE_URL"],
       });
     }

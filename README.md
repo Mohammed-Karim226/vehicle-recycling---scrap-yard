@@ -18,9 +18,13 @@ npm run admin:create -- --email=admin@example.com --password="a-strong-password"
 ```
 
 Running the command again for the same email rotates its password and reactivates
-the account. In production,
-configure the `vehicle-images` Supabase bucket so anonymous users cannot insert,
-update, or delete objects.
+the account.
+
+Donor vehicle photos use the `vehicle-images` Supabase Storage bucket. Set
+`NEXT_PUBLIC_SUPABASE_URL` and the project's `SUPABASE_SERVICE_ROLE_KEY` in the
+server environment. The app checks the admin session before writing to Storage
+and serves photos through short-lived signed links, so the bucket can stay
+private. Keep anonymous insert, update, and delete permissions disabled.
 
 Apply migrations and regenerate Prisma before building:
 
@@ -72,8 +76,13 @@ lookups also count toward this hourly limit; the same IP's existing counter is
 kept when the configured cap changes. The hourly window starts with the first
 attempt and resets after one hour. This setting does not change DVLA's quota.
 
-Failed lookups do not create valuations. VES provides MOT status and
+Failed DVLA lookups do not create valuations. VES provides MOT status and
 expiry; it does not provide mileage, advisories or a vehicle's actual kerb weight.
+
+The quote looks up the model through the [DVSA MOT History API](https://documentation.history.mot.api.gov.uk/).
+Set the private `MOT_API_KEY`, `DVSA_CLIENT_ID`, `DVSA_CLIENT_SECRET`, and
+`DVSA_TOKEN_URL` supplied by DVSA. The default `DVSA_SCOPE_URL` is
+`https://tapi.dvsa.gov.uk/.default`.
 
 Run the offline integration regression checks with `npm run test:dvla`.
 

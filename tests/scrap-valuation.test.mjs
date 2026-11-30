@@ -3,7 +3,9 @@ import test from 'node:test';
 import { loadTypeScriptModule } from './helpers/load-typescript.mjs';
 
 const errors = loadTypeScriptModule('lib/errors.ts');
-const schemas = loadTypeScriptModule('lib/validation/schemas.ts');
+const schemas = loadTypeScriptModule('lib/validation/schemas.ts', {
+  '../vehicleImagePaths': loadTypeScriptModule('lib/vehicleImagePaths.ts'),
+});
 const { DVLAError, estimateWeightKg } = loadTypeScriptModule('lib/dvla.ts');
 const privateProviderDetail = 'PROVIDER_KEY_SENTINEL_NEVER_EXPOSE';
 
@@ -67,8 +69,8 @@ test('the hourly cap defaults to 60 and accepts only configured whole numbers fr
   }
 });
 
-function createQuoteFixture({ vehicle, lookupError, rateLimitError, saveError, hourlyLimit = 60, enforceRateLimit, envModule } = {}) {
-  const calls = { lookups: [], priceReads: 0, valuations: [], invalidations: [], rateLimits: [] };
+function createQuoteFixture({ vehicle, motIdentity, lookupError, rateLimitError, saveError, hourlyLimit = 60, enforceRateLimit, envModule } = {}) {
+  const calls = { lookups: [], motLookups: [], priceReads: 0, valuations: [], invalidations: [], rateLimits: [] };
   const { generateScrapValuation } = loadTypeScriptModule('lib/actions/scrapValuationActions.ts', {
     '@/lib/auth/adminSession': { requireAdmin: async () => {} },
     '@/lib/errors': errors,
@@ -99,6 +101,12 @@ function createQuoteFixture({ vehicle, lookupError, rateLimitError, saveError, h
         calls.lookups.push(registration);
         if (lookupError) throw lookupError;
         return vehicle;
+      },
+    },
+    '@/lib/mot': {
+      lookupMOTVehicleIdentity: async (registration) => {
+        calls.motLookups.push(registration);
+        return motIdentity;
       },
     },
     '@/lib/security/rateLimit': {
@@ -235,6 +243,7 @@ test('a configured hourly cap allows more than ten quotes and blocks before anot
 
 test('a successful lookup persists vehicle details and returns the existing tracking fields', async () => {
   const { generateScrapValuation, calls } = createQuoteFixture({
+    motIdentity: { make: 'Ford', model: 'Focus', yearOfManufacture: 2009 },
     vehicle: {
       registrationNumber: 'AB12CDE',
       make: 'FORD',
@@ -266,13 +275,16 @@ test('a successful lookup persists vehicle details and returns the existing trac
   assert.equal(result.trackingToken, 'tracking-token');
   assert.equal(result.registration, 'AB12CDE');
   assert.equal(result.postcode, 'CB11AA');
-  assert.equal(result.vehicleName, 'FORD 2008');
+  assert.equal(result.vehicleName, 'FORD Focus 2008');
+  assert.deepEqual(calls.motLookups, ['AB12CDE']);
   assert.equal(result.engineSize, '1.6L');
   assert.equal(result.fuelType, 'PETROL');
   assert.equal(result.colour, 'BLUE');
   assert.equal(result.motStatus, 'Valid');
   assert.equal(result.motExpiryDate, '2027-03-15');
   assert.deepEqual(result.vehicleDetails, {
+    make: 'FORD',
+    model: 'Focus',
     engineCapacityCc: 1596,
     yearOfManufacture: 2008,
     firstRegistered: '2008-04',
@@ -297,6 +309,30 @@ test('a successful lookup persists vehicle details and returns the existing trac
   assert.deepEqual(calls.invalidations, ['submission-counts']);
 });
 
+test('quotes retain the vehicle make and year when the MOT lookup has no model', async () => {
+  const { generateScrapValuation, calls } = createQuoteFixture({
+    vehicle: { registrationNumber: 'AB12CDE', make: 'FORD', yearOfManufacture: 2008 },
+  });
+
+  const result = await generateScrapValuation('AB12CDE', 'CB1 1AA');
+
+  assert.equal(result.vehicleName, 'FORD 2008');
+  assert.equal(result.vehicleDetails.model, undefined);
+  assert.equal(calls.valuations[0].vehicleName, result.vehicleName);
+});
+
+test('verified MOT identity can fill a missing vehicle make and manufacture year', async () => {
+  const { generateScrapValuation } = createQuoteFixture({
+    vehicle: { registrationNumber: 'AB12CDE' },
+    motIdentity: { make: 'Ford', model: 'Focus', yearOfManufacture: 2008 },
+  });
+
+  const result = await generateScrapValuation('AB12CDE', 'CB1 1AA');
+
+  assert.equal(result.vehicleName, 'Ford Focus 2008');
+  assert.equal(result.vehicleDetails.yearOfManufacture, 2008);
+});
+
 test('missing optional vehicle data does not invent a current year or petrol fuel type', async () => {
   const { generateScrapValuation, calls } = createQuoteFixture({
     vehicle: { registrationNumber: 'AB12CDE', make: 'FORD', motStatus: 'No details held' },
@@ -310,7 +346,9 @@ test('missing optional vehicle data does not invent a current year or petrol fue
   assert.equal(result.engineSize, 'Unknown');
   assert.equal(result.motStatus, 'No details held');
   assert.equal(result.motExpiryDate, '');
-  assert.ok(Object.values(result.vehicleDetails).every((value) => value === undefined));
+  const { make, ...otherDetails } = result.vehicleDetails;
+  assert.equal(make, 'FORD');
+  assert.ok(Object.values(otherDetails).every((value) => value === undefined));
   assert.equal(calls.valuations[0].vehicleName, 'FORD');
   assert.equal(calls.valuations[0].fuelType, 'Unknown');
 });

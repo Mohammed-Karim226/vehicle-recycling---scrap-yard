@@ -52,6 +52,8 @@ export interface ScrapQuoteRequest {
 }
 
 export interface ScrapVehicleDetails {
+  make?: string;
+  model?: string;
   engineCapacityCc?: number;
   yearOfManufacture?: number;
   firstRegistered?: string;

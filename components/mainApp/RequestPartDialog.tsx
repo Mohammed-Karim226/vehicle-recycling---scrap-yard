@@ -5,7 +5,6 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Calendar, Loader2, Check, AlertCircle } from "lucide-react";
-import Image from "next/image";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Field, FieldLabel, FieldError } from "@/components/ui/field";
@@ -13,7 +12,9 @@ import { Input } from "@/components/ui/input";
 import { VehicleYard } from "@/types/types";
 import type { PartRequestStatus } from "@prisma/client";
 import { appendIdToStorage } from "@/lib/utils";
+import { formatDateTime } from "@/lib/formatDateTime";
 import { createPartRequest } from "@/lib/actions/partRequestActions";
+import VehiclePhoto from "./VehiclePhoto";
 
 interface RequestPartDialogProps {
   vehicle: VehicleYard | null;
@@ -146,7 +147,7 @@ export function RequestPartDialog({ vehicle, onClose, onQuoteAdded }: RequestPar
                 <DialogHeader className="space-y-1.5 pr-10 text-left">
                   <span className="text-red-400 font-mono text-[9px] font-bold uppercase tracking-widest flex items-center mb-1">
                     <Calendar className="h-3.5 w-3.5 mr-1" />
-                    Arrived: {vehicle.arrivedDate}
+                    Arrived: {formatDateTime(vehicle.arrivedDate, "UTC")}
                   </span>
                   <DialogTitle className="break-words text-xl font-black text-white uppercase tracking-tight">
                     {vehicle.make} {vehicle.model} ({vehicle.year})
@@ -157,13 +158,10 @@ export function RequestPartDialog({ vehicle, onClose, onQuoteAdded }: RequestPar
                 </DialogHeader>
 
                 <div className="h-36 rounded-xl overflow-hidden border border-white/5 relative bg-slate-900">
-                  <Image
+                  <VehiclePhoto
                     src={vehicle.image}
                     alt={`${vehicle.make} ${vehicle.model}`}
-                    referrerPolicy="no-referrer"
-                    fill
                     sizes="448px"
-                    unoptimized
                     className="object-cover"
                   />
                 </div>

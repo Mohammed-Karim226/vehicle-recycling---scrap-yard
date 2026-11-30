@@ -14,7 +14,7 @@ import { ScrapValuationResult } from "@/types/types";
 import { generateScrapValuation } from "@/lib/actions/scrapValuationActions";
 import { createPartRequest } from "@/lib/actions/partRequestActions";
 import { buildWhatsAppLink, buildScrapQuoteMessage } from "@/lib/whatsapp";
-import ScrapVehicleDetails from "./ScrapVehicleDetails";
+import ScrapVehicleDetails, { ScrapVehicleSummary } from "./ScrapVehicleDetails";
 
 interface ScrapQuoteSectionProps {
   onQuoteAdded: () => void;
@@ -440,22 +440,15 @@ export default function ScrapQuoteSection({ onQuoteAdded, inlineLayout = true, o
               transition={{ type: "spring", stiffness: 300, damping: 25 }}
               className="min-w-0 space-y-5 text-left sm:space-y-6"
             >
-              <div className="text-center space-y-2">
-                <span className="inline-block max-w-full px-3 py-1.5 bg-gradient-to-r from-red-600 to-pink-600 text-white rounded-full font-mono text-[9px] uppercase font-bold tracking-widest">
-                  Vehicle Identifiers Discovered
-                </span>
-                <h3 ref={stepHeadingRef} tabIndex={-1} className="break-words text-2xl sm:text-3xl font-black text-white mt-3 font-sans leading-tight uppercase outline-none">
-                  {valuation.vehicleName}
-                </h3>
-
-                <div className="mt-2.5 flex justify-center">
-                  <span className="px-2.5 py-1 bg-slate-900 text-amber-400 rounded-md border border-white/5 text-[10px] font-mono uppercase font-bold">
-                    Reg: {formatQuoteRegistration(valuation.registration)}
-                  </span>
-                </div>
+              <div className="space-y-3 text-center">
+                <ScrapVehicleSummary
+                  valuation={valuation}
+                  headingId={`${fieldId}-vehicle-summary`}
+                  headingRef={stepHeadingRef}
+                />
 
                 {valuation.motStatus && (
-                  <div className="mt-3 flex justify-center">
+                  <div className="flex justify-center">
                     {valuation.motStatus === 'Valid' || valuation.motStatus === 'Active' ? (
                       <span className="px-3 py-1.5 bg-emerald-950/80 border border-emerald-500/30 text-emerald-400 rounded-xl font-mono text-[9px] uppercase font-bold tracking-wider flex items-center gap-1.5">
                         <span className="h-2 w-2 bg-emerald-400 rounded-full animate-pulse shrink-0" />

@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useCallback, memo } from "react";
 import { Search, Save, RefreshCw, Phone, Trash2 } from "lucide-react";
 import type { PartQuoteSubmitted } from "@/types/types";
+import { formatDateTime } from "@/lib/formatDateTime";
 import {
   Select,
   SelectContent,
@@ -64,7 +65,7 @@ const PartRequestRowCard = memo(function PartRequestRowCard({
             {req.requestId}
           </span>
           <span className="text-[10px] text-slate-500 font-mono">
-            {req.timestamp ? new Date(req.timestamp).toLocaleString() : "—"}
+            {formatDateTime(req.timestamp)}
           </span>
         </div>
 

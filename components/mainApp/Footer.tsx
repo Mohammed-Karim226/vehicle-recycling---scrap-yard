@@ -129,8 +129,8 @@ export default function Footer({ setCurrentTab }: FooterProps) {
             </li>
             <li className="flex items-center space-x-2.5">
               <Clock className="h-4 w-4 shrink-0 text-slate-650" />
-              <span className="text-[10px] text-slate-550 lowercase tracking-wider">
-                testMon - Sat: 8am - 5:30pm
+              <span className="text-[10px] text-slate-550 tracking-wider">
+                Mon–Sat, 8:00 AM–5:30 PM
               </span>
             </li>
           </ul>
