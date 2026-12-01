@@ -272,6 +272,7 @@ export default function AdminDashboardView({ onRefreshTrigger }: AdminDashboardV
                 vehicles={data.vehicles}
                 actionLoading={data.actionLoading}
                 onUpdateStatus={data.handleUpdateYardStatus}
+                onUpdate={data.handleUpdateYardVehicle}
                 onDelete={data.handleDeleteYardVehicle}
                 onAdd={data.handleAddYardVehicle}
               />

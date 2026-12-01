@@ -1,10 +1,11 @@
 "use client"
 
-import * as React from "react"
+import { useState, type ComponentProps } from "react"
+import { format, isValid, parseISO } from "date-fns"
+import { enGB } from "date-fns/locale"
 import { CalendarIcon } from "lucide-react"
 
 import { Calendar } from "@/components/ui/calendar"
-import { Field, FieldLabel } from "@/components/ui/field"
 import {
   InputGroup,
   InputGroupAddon,
@@ -17,49 +18,31 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 
-function formatDate(date: Date | undefined) {
-  if (!date) {
-    return ""
-  }
-
-  return date.toLocaleDateString("en-US", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  })
+type DatePickerInputProps = Pick<
+  ComponentProps<typeof InputGroupInput>,
+  "id" | "name" | "ref" | "onBlur" | "disabled" | "aria-invalid" | "aria-describedby"
+> & {
+  value: string
+  onValueChange: (value: string) => void
 }
 
-function isValidDate(date: Date | undefined) {
-  if (!date) {
-    return false
-  }
-  return !isNaN(date.getTime())
-}
+const dateFormat = "yyyy-MM-dd"
 
-export function DatePickerInput() {
-  const [open, setOpen] = React.useState(false)
-  const [date, setDate] = React.useState<Date | undefined>(
-    new Date("2025-06-01")
-  )
-  const [month, setMonth] = React.useState<Date | undefined>(date)
-  const [value, setValue] = React.useState(formatDate(date))
+export function DatePickerInput({ value, onValueChange, disabled, ...props }: DatePickerInputProps) {
+  const [open, setOpen] = useState(false)
+  const date = parseISO(value)
+  const selected = isValid(date) && format(date, dateFormat) === value ? date : undefined
 
   return (
-    <Field className="mx-auto w-48">
-      <FieldLabel htmlFor="date-required">Subscription Date</FieldLabel>
-      <InputGroup>
+    <Popover modal open={open} onOpenChange={setOpen}>
+      <InputGroup className="h-10 rounded-lg border-white/10 bg-slate-900 focus-within:border-red-400 focus-within:ring-3 focus-within:ring-red-400/50">
         <InputGroupInput
-          id="date-required"
+          {...props}
           value={value}
-          placeholder="June 01, 2025"
-          onChange={(e) => {
-            const date = new Date(e.target.value)
-            setValue(e.target.value)
-            if (isValidDate(date)) {
-              setDate(date)
-              setMonth(date)
-            }
-          }}
+          disabled={disabled}
+          placeholder="YYYY-MM-DD"
+          className="text-sm text-white placeholder:text-slate-500"
+          onChange={(event) => onValueChange(event.target.value)}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") {
               e.preventDefault()
@@ -68,39 +51,37 @@ export function DatePickerInput() {
           }}
         />
         <InputGroupAddon align="inline-end">
-          <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-              <InputGroupButton
-                id="date-picker"
-                variant="ghost"
-                size="icon-xs"
-                aria-label="Select date"
-              >
-                <CalendarIcon />
-                <span className="sr-only">Select date</span>
-              </InputGroupButton>
-            </PopoverTrigger>
-            <PopoverContent
-              className="w-auto overflow-hidden p-0"
-              align="end"
-              alignOffset={-8}
-              sideOffset={10}
+          <PopoverTrigger asChild>
+            <InputGroupButton
+              size="icon-sm"
+              aria-label="Choose date"
+              disabled={disabled}
+              className="cursor-pointer text-slate-300 hover:bg-slate-800 hover:text-white"
             >
-              <Calendar
-                mode="single"
-                selected={date}
-                month={month}
-                onMonthChange={setMonth}
-                onSelect={(date) => {
-                  setDate(date)
-                  setValue(formatDate(date))
-                  setOpen(false)
-                }}
-              />
-            </PopoverContent>
-          </Popover>
+              <CalendarIcon />
+            </InputGroupButton>
+          </PopoverTrigger>
         </InputGroupAddon>
       </InputGroup>
-    </Field>
+      <PopoverContent
+        aria-label="Choose date"
+        align="end"
+        collisionPadding={8}
+        className="max-h-(--radix-popover-content-available-height) w-auto overflow-y-auto border-white/10 bg-slate-950 p-0 text-slate-100"
+      >
+        <Calendar
+          mode="single"
+          required
+          locale={enGB}
+          selected={selected}
+          defaultMonth={selected}
+          className="[&_button:hover]:bg-slate-800 [&_button[data-selected-single=true]]:bg-red-600 [&_button[data-selected-single=true]]:text-white"
+          onSelect={(day) => {
+            onValueChange(format(day, dateFormat))
+            setOpen(false)
+          }}
+        />
+      </PopoverContent>
+    </Popover>
   )
 }
