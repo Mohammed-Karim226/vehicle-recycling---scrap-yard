@@ -1,112 +1,61 @@
 "use client";
 
-import { useState, useEffect, useRef, FormEvent } from "react";
-import { motion, AnimatePresence, Variants } from "motion/react";
+import { useEffect, useState, type FormEvent } from "react";
+import { motion, type Variants } from "motion/react";
 
-import { TrendingUp, TrendingDown, RefreshCw, Send, CheckCircle2 } from "lucide-react";
-import { mockScrapPrices } from "@/lib/mockData";
-import { getAllScrapMetalPrices } from "@/lib/actions";
-import type { SerializedScrapMetalPrice } from "@/lib/actions/scrapMetalPriceActions";
-import type { ScrapMetalPrice } from "@/types/types";
+import { TrendingUp, TrendingDown, RefreshCw, Send } from "lucide-react";
+import { getAllScrapMetalPrices, type SerializedScrapMetalPrice } from "@/lib/actions/scrapMetalPriceActions";
+import { buildWhatsAppLink } from "@/lib/whatsapp";
 
-// Helper to convert Prisma ScrapMetalPrice to app type
-function convertPrismaPrice(prismaPrice: SerializedScrapMetalPrice): ScrapMetalPrice {
-  return {
-    id: prismaPrice.id,
-    category: prismaPrice.category,
-    pricePerKgMin: Number(prismaPrice.pricePerKgMin),
-    pricePerKgMax: Number(prismaPrice.pricePerKgMax),
-    trend: prismaPrice.trend.replace("_", " ") as "Rising" | "Stable" | "Falling"
-  };
-}
+type PricesResult =
+  | { status: "ready"; prices: SerializedScrapMetalPrice[] }
+  | { status: "error" };
+
+const whatsappRecipient = process.env.NEXT_PUBLIC_RECIPIENT_WHATSAPP?.trim();
 
 export default function ScrapPricesView() {
-  const [prices, setPrices] = useState<ScrapMetalPrice[]>(mockScrapPrices);
-  const [loading, setLoading] = useState(true);
-  const [fetchError, setFetchError] = useState(false);
-  const [usingFallback, setUsingFallback] = useState(true);
-  const [updating, setUpdating] = useState(false);
+  const [result, setResult] = useState<PricesResult | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [serialNumber, setSerialNumber] = useState("");
-  const [submittedSerial, setSubmittedSerial] = useState(false);
-  const isFirstRenderRef = useRef(true);
+  const loading = result === null;
+  const prices = result?.status === "ready" ? result.prices : [];
 
-  // Track in-flight timeouts so we can cancel them if the component unmounts
-  // or if the user fires a new action before the previous one resolves.
-  const updateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const submitTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Fetch prices from DB on mount
   useEffect(() => {
-    if (isFirstRenderRef.current) {
-      async function fetchPrices() {
-        try {
-          const prismaPrices = await getAllScrapMetalPrices();
-          if (prismaPrices.length > 0) {
-            setPrices(prismaPrices.map(convertPrismaPrice));
-            setUsingFallback(false);
-          } else {
-            setUsingFallback(true);
-          }
-        } catch (err) {
-          console.error("Failed to fetch prices", err);
-          setFetchError(true);
-          setUsingFallback(true);
-        } finally {
-          setLoading(false);
-        }
+    let ignore = false;
+
+    async function fetchPrices() {
+      try {
+        const prices = await getAllScrapMetalPrices();
+        if (!ignore) setResult({ status: "ready", prices });
+      } catch (error) {
+        if (ignore) return;
+
+        console.error("Failed to fetch prices", error);
+        setResult({ status: "error" });
       }
-      fetchPrices();
-      isFirstRenderRef.current = false;
     }
 
-    // Cleanup timeouts
+    void fetchPrices();
     return () => {
-      if (updateTimeoutRef.current) clearTimeout(updateTimeoutRef.current);
-      if (submitTimeoutRef.current) clearTimeout(submitTimeoutRef.current);
+      ignore = true;
     };
-  }, []);
+  }, [refreshKey]);
 
-  const triggerLiveUpdate = () => {
-    if (updating) return; // extra guard alongside the disabled button
+  function refreshPrices() {
+    setResult(null);
+    setRefreshKey((previous) => previous + 1);
+  }
 
-    setUpdating(true);
+  function openWhatsApp(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const code = serialNumber.trim();
+    if (!whatsappRecipient || !code) return;
 
-    if (updateTimeoutRef.current) clearTimeout(updateTimeoutRef.current);
-
-    updateTimeoutRef.current = setTimeout(() => {
-      // Simulate slight dynamic index oscillations based on actual metal fluctuations
-      setPrices((prev) =>
-        prev.map((item) => {
-          const offset = (Math.random() - 0.5) * 0.15;
-          const trendOptions = ["Rising", "Falling", "Stable"] as const;
-          return {
-            ...item,
-            pricePerKgMin: Math.max(0.1, item.pricePerKgMin + offset),
-            pricePerKgMax: Math.max(0.15, item.pricePerKgMax + offset),
-            trend:
-              Math.random() > 0.6
-                ? (trendOptions[Math.floor(Math.random() * trendOptions.length)] ?? item.trend)
-                : item.trend,
-          };
-        })
-      );
-      setUpdating(false);
-      updateTimeoutRef.current = null;
-    }, 1200);
-  };
-
-  const handleWhatsAppSimulation = (e: FormEvent) => {
-    e.preventDefault();
-    if (!serialNumber.trim()) return;
-
-    if (submitTimeoutRef.current) clearTimeout(submitTimeoutRef.current);
-
-    setSubmittedSerial(true);
-    submitTimeoutRef.current = setTimeout(() => {
-      setSubmittedSerial(false);
-      submitTimeoutRef.current = null;
-    }, 8000);
-  };
+    window.location.assign(buildWhatsAppLink({
+      recipientPhone: whatsappRecipient,
+      message: `Hello, could I get a quote for a catalytic converter with this serial or part code? ${code}`,
+    }));
+  }
 
   const containerVariants: Variants = {
     hidden: { opacity: 0 },
@@ -138,34 +87,8 @@ export default function ScrapPricesView() {
       >
         <div className="bg-slate-950/70 backdrop-blur-3xl p-4 sm:p-8 rounded-[15px] relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="min-w-0 space-y-2">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className={`font-mono text-[9px] font-bold px-2.5 py-1 rounded-full border flex items-center space-x-1.5 uppercase ${
-                fetchError
-                  ? "bg-amber-950/85 text-amber-400 border-amber-900/40"
-                  : usingFallback
-                    ? "bg-slate-900/85 text-slate-400 border-white/10"
-                    : "bg-emerald-950/85 text-emerald-400 border-emerald-900/40"
-              }`}>
-                {!fetchError && !usingFallback && (
-                  <span className="h-1.5 w-1.5 bg-emerald-400 rounded-full animate-ping"></span>
-                )}
-                <span>
-                  {loading
-                    ? "Loading prices..."
-                    : fetchError
-                      ? "Offline — sample rates"
-                      : usingFallback
-                        ? "Demo rates"
-                        : "Live Prices Active"}
-                </span>
-              </span>
-              <span className="text-slate-500 font-mono text-[10px] uppercase font-semibold">
-                LME Spot Index Matched
-              </span>
-            </div>
-
             <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight uppercase">
-              REAL-TIME SCRAP METAL RATES
+              Scrap Metal Rates
             </h2>
             <p className="text-slate-400 text-xs sm:text-sm max-w-2xl leading-relaxed">
               Global spot prices dictate daily scrap metal valuations. Drive up to our Peterborough scales on Oxney Road for immediate high-accuracy weigh-ins.
@@ -173,13 +96,14 @@ export default function ScrapPricesView() {
           </div>
 
           <button
-            onClick={triggerLiveUpdate}
-            disabled={updating}
-            aria-busy={updating}
+            type="button"
+            onClick={refreshPrices}
+            disabled={loading}
+            aria-busy={loading}
             className="flex min-h-11 w-full shrink-0 items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 active:scale-95 text-[10px] text-white uppercase tracking-widest font-mono font-bold px-4 py-3.5 rounded-xl border border-white/5 transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 md:w-auto"
           >
-            <RefreshCw className={`h-3.5 w-3.5 text-red-400 ${updating ? "animate-spin" : ""}`} />
-            <span>{updating ? "Syncing index..." : "Refresh Index"}</span>
+            <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 text-red-400 ${loading ? "motion-safe:animate-spin" : ""}`} />
+            <span>{loading ? "Loading prices…" : "Refresh prices"}</span>
           </button>
         </div>
       </motion.div>
@@ -196,7 +120,8 @@ export default function ScrapPricesView() {
             Non-Ferrous Metals Index
           </h3>
 
-          <table aria-labelledby="non-ferrous-metals-index" className="w-full table-fixed border-collapse text-left text-xs sm:table-auto sm:text-sm">
+          {loading && <p role="status" className="sr-only">Loading scrap metal prices</p>}
+          <table aria-labelledby="non-ferrous-metals-index" aria-busy={loading} className="w-full table-fixed border-collapse text-left text-xs sm:table-auto sm:text-sm">
             <thead>
               <tr className="border-b border-white/5 font-mono text-[10px] uppercase tracking-wider text-slate-500">
                 <th scope="col" className="w-[35%] wrap-anywhere py-3.5 pr-2 sm:w-auto sm:pr-4">Category</th>
@@ -205,6 +130,30 @@ export default function ScrapPricesView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.02]">
+              {loading && [1, 2, 3].map((row) => (
+                <tr key={row} aria-hidden="true" className="motion-safe:animate-pulse">
+                  <td className="py-4 pr-2 sm:pr-4">
+                    <div className="h-3 w-4/5 max-w-36 rounded bg-slate-800" />
+                  </td>
+                  <td className="py-4 pl-1 sm:px-4">
+                    <div className="ml-auto h-3 w-4/5 max-w-24 rounded bg-slate-800" />
+                  </td>
+                  <td className="py-4 pl-1 sm:pl-0">
+                    <div className="ml-auto h-5 w-4/5 max-w-16 rounded-md bg-slate-800" />
+                  </td>
+                </tr>
+              ))}
+              {!loading && prices.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="py-8 text-center text-slate-400">
+                    <p role="status">
+                      {result.status === "error"
+                        ? "Could not load scrap metal prices. Use Refresh prices to try again."
+                        : "No scrap metal prices have been published yet."}
+                    </p>
+                  </td>
+                </tr>
+              )}
               {prices.map((item) => (
                 <tr key={item.id} className="group transition-all hover:bg-white/[0.01]">
                   <td className="wrap-anywhere py-4 pr-2 font-bold uppercase tracking-wide text-white transition-colors group-hover:text-red-400 sm:pr-4">
@@ -248,63 +197,48 @@ export default function ScrapPricesView() {
 
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-white uppercase tracking-widest font-mono border-l-2 border-red-500 pl-3">
-              Catalytic Converter Lookup
+              Catalytic Converter Quotes
             </h3>
 
             <p className="text-[11px] text-slate-400 leading-relaxed font-sans">
-              Industrial catalytic converter metals (Platinum, Palladium, Rhodium) change in price by the hour. We evaluate using specific manufacturer part codes for precise values.
+              Share the manufacturer&apos;s serial or part code with the yard to request a quote.
             </p>
 
-            <div className="p-4 bg-slate-900/50 rounded-xl space-y-1.5 text-center border border-white/5 shadow-inner">
-              <span className="text-[9px] text-slate-500 font-mono uppercase tracking-widest font-bold">Typical Payout Range</span>
-              <div className="text-amber-400 font-black text-2xl tracking-tight sm:text-3xl font-mono">
-                £40 - £650+
-              </div>
-            </div>
+            {whatsappRecipient ? (
+              <form onSubmit={openWhatsApp} className="space-y-3.5 pt-2">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="catalytic-serial-input"
+                    className="block text-[9px] uppercase tracking-widest font-mono text-slate-400 font-bold"
+                  >
+                    Enter Serial / Part Code
+                  </label>
+                  <input
+                    id="catalytic-serial-input"
+                    type="text"
+                    value={serialNumber}
+                    onChange={(event) => setSerialNumber(event.target.value)}
+                    className="min-h-11 w-full min-w-0 bg-slate-900 border border-white/5 text-white font-mono p-3 rounded-lg text-base uppercase"
+                  />
+                </div>
 
-            {/* Quick Form */}
-            <form onSubmit={handleWhatsAppSimulation} className="space-y-3.5 pt-2">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="catalytic-serial-input"
-                  className="block text-[9px] uppercase tracking-widest font-mono text-slate-400 font-bold"
+                <button
+                  type="submit"
+                  disabled={!serialNumber.trim()}
+                  className="w-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-extrabold text-[10px] uppercase py-3.5 px-4 rounded-xl flex items-center justify-center space-x-2 tracking-wider transition-all cursor-pointer border border-white/10 shadow-lg shadow-emerald-500/10 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Enter Serial / Part Code
-                </label>
-                <input
-                  id="catalytic-serial-input"
-                  type="text"
-                  placeholder="e.g. GM102, 1278393, Ford-B5"
-                  value={serialNumber}
-                  onChange={(e) => setSerialNumber(e.target.value)}
-                  className="min-h-11 w-full min-w-0 bg-slate-900 border border-white/5 text-white placeholder-slate-600 font-mono p-3 rounded-lg text-base uppercase"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={!serialNumber.trim()}
-                className="w-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-extrabold text-[10px] uppercase py-3.5 px-4 rounded-xl flex items-center justify-center space-x-2 tracking-wider transition-all cursor-pointer border border-white/10 shadow-lg shadow-emerald-500/10 disabled:opacity-50 disabled:cursor-not-allowed"
+                  <Send aria-hidden="true" className="h-4 w-4" />
+                  <span>Open WhatsApp</span>
+                </button>
+              </form>
+            ) : (
+              <a
+                href="tel:+447557402755"
+                className="flex min-h-11 items-center justify-center rounded-xl border border-white/10 bg-slate-900 px-4 text-[10px] font-bold uppercase tracking-wider text-white transition-colors hover:bg-slate-800"
               >
-                <Send className="h-4 w-4" />
-                <span>WhatsApp Serial Photo</span>
-              </button>
-            </form>
-
-            <AnimatePresence>
-              {submittedSerial && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  role="status"
-                  className="p-3 bg-emerald-950/40 border border-emerald-900/40 rounded-lg text-emerald-400 text-[10px] flex items-start space-x-2 font-mono"
-                >
-                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span>Redirecting to WhatsApp to send serial details to a valuer...</span>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                Call the yard
+              </a>
+            )}
           </div>
 
           <div className="mt-8 pt-4 border-t border-white/5 text-[10px] text-slate-500 leading-relaxed font-mono">

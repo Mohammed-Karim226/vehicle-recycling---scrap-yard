@@ -40,6 +40,10 @@ function convertVehicleYard(prismaVehicle: PrismaVehicleYard): VehicleYard {
   };
 }
 
+function compareYardVehicles(first: VehicleYard, second: VehicleYard): number {
+  return second.arrivedDate.localeCompare(first.arrivedDate) || second.id.localeCompare(first.id);
+}
+
 function convertScrapValuation(prismaValuation: AdminScrapValuation): ScrapValuationResult {
   let mappedStatus = "Pending Inspection";
   if (prismaValuation.status === "Completed") {
@@ -112,15 +116,15 @@ function appToPrismaScrapQuoteStatus(status: string): ScrapQuoteStatus {
 }
 
 // ────────────────────────────────────────────────────────────
-// New vehicle form shape
+// Vehicle form fields
 // ────────────────────────────────────────────────────────────
-export interface NewVehicleFormData {
+export interface VehicleFormData {
   make: string;
   model: string;
   year: number;
   trim: string;
   arrivedDate: string;
-  status: "In Yard";
+  status: VehicleYard["status"];
   color: string;
   image: string;
 }
@@ -132,19 +136,20 @@ export interface NewPriceFormData {
   trend: "Rising" | "Stable" | "Falling";
 }
 
-export const INITIAL_VEHICLE_FORM: NewVehicleFormData = {
+const today = new Date();
+const currentYear = today.getFullYear();
+const currentMonth = String(today.getMonth() + 1).padStart(2, "0");
+const currentDay = String(today.getDate()).padStart(2, "0");
+
+export const INITIAL_VEHICLE_FORM: VehicleFormData = {
   make: "",
   model: "",
-  year: new Date().getFullYear(),
+  year: currentYear,
   trim: "",
-  arrivedDate: new Date().toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }),
-  status: "In Yard" as const,
+  arrivedDate: `${currentYear}-${currentMonth}-${currentDay}`,
+  status: "In Yard",
   color: "",
-  image: "https://images.unsplash.com/photo-1503376780353-7e6692767b70?q=80&w=600&auto=format&fit=crop",
+  image: "",
 };
 
 export const INITIAL_PRICE_FORM: NewPriceFormData = {
@@ -174,10 +179,11 @@ export interface UseAdminDataReturn {
   handleUpdateScrapStatus: (quoteId: string, status: string, notes: string, estimatedValue?: number) => Promise<void>;
   handleUpdatePartStatus: (requestId: string, status: string, notes: string) => Promise<void>;
   handleUpdateYardStatus: (vehicleId: string, status: string) => Promise<void>;
+  handleUpdateYardVehicle: (vehicleId: string, formData: Partial<VehicleFormData>) => Promise<boolean>;
   handleDeleteYardVehicle: (vehicleId: string) => Promise<boolean>;
   handleDeleteScrapQuote: (quoteId: string) => Promise<boolean>;
   handleDeletePartRequest: (requestId: string) => Promise<boolean>;
-  handleAddYardVehicle: (formData: NewVehicleFormData) => Promise<boolean>;
+  handleAddYardVehicle: (formData: VehicleFormData) => Promise<boolean>;
   handleAddPrice: (formData: NewPriceFormData) => Promise<boolean>;
   handleUpdatePrice: (id: string, formData: Partial<NewPriceFormData>) => Promise<boolean>;
   handleDeletePrice: (id: string) => Promise<boolean>;
@@ -266,24 +272,39 @@ export function useAdminData(onRefreshTrigger?: () => void): UseAdminDataReturn 
     [onRefreshTrigger]
   );
 
-  // ── Yard status update ──
-  const handleUpdateYardStatus = useCallback(
-    async (vehicleId: string, status: string) => {
+  const handleUpdateYardVehicle = useCallback(
+    async (vehicleId: string, formData: Partial<VehicleFormData>): Promise<boolean> => {
+      if (Object.keys(formData).length === 0) return true;
+
       setActionLoading(vehicleId);
+      setError(null);
       try {
-        const prismaStatus = appToPrismaVehicleStatus(status);
-        const updatedVehicle = await updateVehicleYard(vehicleId, { status: prismaStatus });
+        const { status, ...details } = formData;
+        const updatedVehicle = await updateVehicleYard(vehicleId, {
+          ...details,
+          ...(status === undefined ? {} : { status: appToPrismaVehicleStatus(status) }),
+        });
+        const vehicle = convertVehicleYard(updatedVehicle);
         setVehicles((prev) =>
-          prev.map((v) => (v.id === vehicleId ? convertVehicleYard(updatedVehicle) : v))
+          prev.map((v) => (v.id === vehicleId ? vehicle : v)).sort(compareYardVehicles)
         );
         onRefreshTrigger?.();
+        return true;
       } catch {
-        setError("Failed to update vehicle status.");
+        setError("Failed to update vehicle.");
+        return false;
       } finally {
-        setActionLoading(null);
+        setActionLoading((current) => (current === vehicleId ? null : current));
       }
     },
     [onRefreshTrigger]
+  );
+
+  const handleUpdateYardStatus = useCallback(
+    async (vehicleId: string, status: string) => {
+      await handleUpdateYardVehicle(vehicleId, { status: status as VehicleYard["status"] });
+    },
+    [handleUpdateYardVehicle]
   );
 
   // ── Delete yard vehicle ──
@@ -307,20 +328,15 @@ export function useAdminData(onRefreshTrigger?: () => void): UseAdminDataReturn 
 
   // ── Add yard vehicle ──
   const handleAddYardVehicle = useCallback(
-    async (formData: NewVehicleFormData): Promise<boolean> => {
+    async (formData: VehicleFormData): Promise<boolean> => {
       setActionLoading("add-vehicle");
       try {
-        const prismaStatus = appToPrismaVehicleStatus(formData.status);
+        const { status, ...details } = formData;
         const added = await createVehicleYard({
-          make: formData.make,
-          model: formData.model,
-          year: formData.year,
-          trim: formData.trim,
-          status: prismaStatus,
-          color: formData.color,
-          image: formData.image
+          ...details,
+          status: appToPrismaVehicleStatus(status),
         });
-        setVehicles((prev) => [convertVehicleYard(added), ...prev]);
+        setVehicles((prev) => [...prev, convertVehicleYard(added)].sort(compareYardVehicles));
         onRefreshTrigger?.();
         return true;
       } catch {
@@ -442,6 +458,7 @@ export function useAdminData(onRefreshTrigger?: () => void): UseAdminDataReturn 
     handleUpdateScrapStatus,
     handleUpdatePartStatus,
     handleUpdateYardStatus,
+    handleUpdateYardVehicle,
     handleDeleteYardVehicle,
     handleDeleteScrapQuote,
     handleDeletePartRequest,

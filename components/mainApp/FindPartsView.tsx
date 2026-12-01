@@ -1,19 +1,15 @@
 "use client";
 
-import { useReducer, useEffect, useCallback, useRef } from "react";
+import { useReducer, useEffect, useCallback, useRef, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { motion } from "motion/react";
-import Image from "next/image";
 import { Search, Loader2, ArrowRight, AlertCircle, Check } from "lucide-react";
 
-import {
-  mockYardVehicles,
-  VEHICLE_MAKES,
-  PART_CATEGORIES,
-} from "@/lib/mockData";
-import { VehicleYard } from "@/types/types";
+import { PART_CATEGORIES } from "@/lib/partCategories";
+import { formatDateTime } from "@/lib/formatDateTime";
+import type { VehicleYard } from "@/types/types";
 import type { VehicleYard as PrismaVehicleYard, PartRequestStatus } from "@prisma/client";
 import { appendIdToStorage } from "@/lib/utils";
 import { Field, FieldLabel, FieldError } from "@/components/ui/field";
@@ -26,6 +22,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { RequestPartDialog } from "./RequestPartDialog";
+import VehicleCardSkeleton from "./VehicleCardSkeleton";
+import VehiclePhoto from "./VehiclePhoto";
+import VehicleStockBadge from "./VehicleStockBadge";
 import { getAllVehicleYards } from "@/lib/actions/vehicleYardActions";
 import { createPartRequest } from "@/lib/actions/partRequestActions";
 
@@ -89,6 +88,24 @@ function callbackReducer(
   }
 }
 
+type YardInventory =
+  | { status: "loading" | "error" }
+  | { status: "ready"; vehicles: VehicleYard[] };
+
+function convertPrismaVehicle(prismaVehicle: PrismaVehicleYard): VehicleYard {
+  return {
+    id: prismaVehicle.id,
+    make: prismaVehicle.make,
+    model: prismaVehicle.model,
+    year: prismaVehicle.year,
+    trim: prismaVehicle.trim,
+    arrivedDate: prismaVehicle.arrivedDate.toISOString(),
+    status: prismaVehicle.status.replace("_", " ") as VehicleYard["status"],
+    image: prismaVehicle.image,
+    color: prismaVehicle.color,
+  };
+}
+
 export default function FindPartsView({ onQuoteAdded }: FindPartsViewProps) {
   const [searchTerm, setSearchTerm] = useReducer(
     (_: string, v: string) => v,
@@ -98,14 +115,7 @@ export default function FindPartsView({ onQuoteAdded }: FindPartsViewProps) {
     (_: string, v: string) => v,
     "ALL_MAKES",
   );
-  const [vehicles, setVehicles] = useReducer(
-    (_: VehicleYard[], v: VehicleYard[]) => v,
-    mockYardVehicles,
-  );
-  const [loadingVehicles, setLoadingVehicles] = useReducer(
-    (_: boolean, v: boolean) => v,
-    false,
-  );
+  const [inventory, setInventory] = useState<YardInventory>({ status: "loading" });
 
   // Active vehicle state for dialog
   const [activeVehicle, setActiveVehicle] = useReducer(
@@ -141,50 +151,38 @@ export default function FindPartsView({ onQuoteAdded }: FindPartsViewProps) {
     };
   }, []);
 
-  // Helper function to convert Prisma vehicle to app type
-  const convertPrismaVehicle = (prismaVehicle: PrismaVehicleYard): VehicleYard => {
-    return {
-      id: prismaVehicle.id,
-      make: prismaVehicle.make,
-      model: prismaVehicle.model,
-      year: prismaVehicle.year,
-      trim: prismaVehicle.trim,
-      arrivedDate: prismaVehicle.arrivedDate.toISOString(),
-      status: prismaVehicle.status.replace("_", " ") as VehicleYard["status"],
-      image: prismaVehicle.image,
-      color: prismaVehicle.color
-    };
-  };
-
-  // Fetch real-time vehicles from database API
   useEffect(() => {
+    let active = true;
+
     async function fetchVehicles() {
-      setLoadingVehicles(true);
       try {
         const list = await getAllVehicleYards();
-        if (list && list.length > 0) {
-          setVehicles(list.map(convertPrismaVehicle));
-        }
-      } catch (e) {
-        console.warn(
-          "Could not fetch database vehicles, holding local fallback:",
-          e,
-        );
-      } finally {
-        setLoadingVehicles(false);
+        if (active) setInventory({ status: "ready", vehicles: list.map(convertPrismaVehicle) });
+      } catch (error) {
+        if (!active) return;
+        console.warn("Could not load yard vehicles", error);
+        setInventory({ status: "error" });
       }
     }
-    fetchVehicles();
+
+    void fetchVehicles();
+    return () => { active = false; };
   }, []);
 
-  // Filter list of vehicles in Peterborough breakers yard
+  const vehicles = inventory.status === "ready" ? inventory.vehicles : [];
+  const makes = [...new Set(vehicles.map(({ make }) => make.toUpperCase()))].sort();
   const filteredVehicles = vehicles.filter((v) => {
     const matchesSearch = `${v.make} ${v.model} ${v.trim}`
       .toLowerCase()
       .includes(searchTerm.toLowerCase());
-    const matchesMake = selectedMake === "ALL_MAKES" || v.make === selectedMake;
+    const matchesMake = selectedMake === "ALL_MAKES" || v.make.toUpperCase() === selectedMake;
     return matchesSearch && matchesMake;
   });
+  const inventoryMessage = inventory.status === "error"
+    ? "Yard vehicles are temporarily unavailable."
+    : vehicles.length === 0
+      ? "No vehicles are listed in the yard yet."
+      : "No vehicles match your search.";
 
   // Handle Free-Form Off-Yard Custom Lookup submission
   const onSubmitCustomRequest = useCallback(
@@ -279,9 +277,6 @@ export default function FindPartsView({ onQuoteAdded }: FindPartsViewProps) {
       >
         <div className="bg-slate-950/70 backdrop-blur-3xl p-4 sm:p-8 rounded-[15px] relative z-10">
           <div className="max-w-3xl space-y-3">
-            <span className="text-red-500 font-mono text-[9px] uppercase font-bold tracking-widest block">
-              Over 200+ donor vehicles stock
-            </span>
             <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight uppercase">
               SEARCH OUR LIVE YARD VEHICLES
             </h2>
@@ -315,7 +310,7 @@ export default function FindPartsView({ onQuoteAdded }: FindPartsViewProps) {
                   <SelectItem value="ALL_MAKES" className="cursor-pointer">
                     All Car Makes
                   </SelectItem>
-                  {VEHICLE_MAKES.map((make) => (
+                  {makes.map((make) => (
                     <SelectItem
                       key={make}
                       value={make}
@@ -328,12 +323,14 @@ export default function FindPartsView({ onQuoteAdded }: FindPartsViewProps) {
               </Select>
             </div>
 
-            <div className="min-w-0 bg-slate-900/60 border border-white/5 rounded-xl min-h-11 px-4 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-              <span className="font-bold">RESULT COUNT:</span>
-              <span className="text-white font-black">
-                {filteredVehicles.length} vehicles
-              </span>
-            </div>
+            {inventory.status === "ready" && (
+              <div className="min-w-0 bg-slate-900/60 border border-white/5 rounded-xl min-h-11 px-4 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
+                <span className="font-bold">RESULT COUNT:</span>
+                <span className="text-white font-black">
+                  {filteredVehicles.length} {filteredVehicles.length === 1 ? "vehicle" : "vehicles"}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </motion.div>
@@ -341,13 +338,17 @@ export default function FindPartsView({ onQuoteAdded }: FindPartsViewProps) {
       {/* Grid of Vehicles */}
       <div className="space-y-6">
         <h3 className="text-xs font-bold text-white uppercase tracking-widest font-mono border-l-2 border-red-500 pl-3">
-          Vehicles in Yard{" "}
-          {loadingVehicles && (
-            <span className="text-slate-500 normal-case">(refreshing…)</span>
-          )}
+          Vehicles in Yard
         </h3>
 
-        {filteredVehicles.length > 0 ? (
+        {inventory.status === "loading" ? (
+          <div role="status" className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <span className="sr-only">Loading yard vehicles</span>
+            <VehicleCardSkeleton />
+            <VehicleCardSkeleton />
+            <VehicleCardSkeleton />
+          </div>
+        ) : filteredVehicles.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredVehicles.map((vehicle) => (
               <motion.div
@@ -359,24 +360,18 @@ export default function FindPartsView({ onQuoteAdded }: FindPartsViewProps) {
                 id={`vehicle-card-${vehicle.id}`}
               >
                 <div className="relative h-48 bg-slate-900 overflow-hidden">
-                  <Image
+                  <VehiclePhoto
                     src={vehicle.image}
                     alt={`${vehicle.make} ${vehicle.model}`}
-                    referrerPolicy="no-referrer"
-                    fill
                     sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-                    unoptimized
                     className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
 
-                  <div className="absolute top-3 right-3 bg-slate-950/95 text-emerald-400 border border-white/10 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider px-3 py-1 relative z-10 flex items-center space-x-1.5 shadow-lg">
-                    <span className="h-1.5 w-1.5 bg-emerald-500 rounded-full animate-ping"></span>
-                    <span>{vehicle.status}</span>
-                  </div>
+                  <VehicleStockBadge label={vehicle.status} className="absolute top-3 left-3 z-10" />
 
                   <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-slate-950 to-transparent p-4 flex justify-between items-end">
                     <span className="text-[9px] text-slate-300 font-mono uppercase bg-slate-950/80 px-2.5 py-1 rounded-md border border-white/5">
-                      Arrived: {vehicle.arrivedDate}
+                      Arrived: {formatDateTime(vehicle.arrivedDate, "UTC")}
                     </span>
                   </div>
                 </div>
@@ -403,9 +398,11 @@ export default function FindPartsView({ onQuoteAdded }: FindPartsViewProps) {
             ))}
           </div>
         ) : (
-          <div className="p-10 border border-white/5 bg-slate-950/45 backdrop-blur-md rounded-2xl text-center text-slate-400 font-mono text-xs">
-            ⚠️ No matching vehicles are currently on Oxney Road Yard. Please use
-            the custom lookup form below.
+          <div
+            role={inventory.status === "error" ? "alert" : "status"}
+            className="p-10 border border-white/5 bg-slate-950/45 backdrop-blur-md rounded-2xl text-center text-slate-400 font-mono text-xs"
+          >
+            {inventoryMessage} You can use the custom lookup form below to request a part.
           </div>
         )}
       </div>

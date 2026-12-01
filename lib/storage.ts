@@ -1,22 +1,19 @@
 "use server";
 
-import { getSupabaseClient } from "./supabase";
-import { isSupabaseConfigured } from "./env";
+import { getSupabaseStorageClient } from "./supabase";
 import { requireAdmin } from "./auth/adminSession";
 import { randomUUID } from "crypto";
 import { enforceRateLimit } from "./security/rateLimit";
+import {
+  isVehicleImagePath,
+  VEHICLE_IMAGE_BUCKET,
+  VEHICLE_IMAGE_OBJECT_PREFIX,
+  VEHICLE_IMAGE_URL_PREFIX,
+} from "./vehicleImagePaths";
 
-const BUCKET_NAME = "vehicle-images";
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 type SupportedImageMimeType = (typeof ALLOWED_MIME_TYPES)[number];
-
-function requireSupabase() {
-  if (!isSupabaseConfigured()) {
-    throw new Error("Image storage is not configured on this deployment.");
-  }
-  return getSupabaseClient();
-}
 
 export async function uploadImage(file: File): Promise<string> {
   await requireAdmin();
@@ -34,31 +31,28 @@ export async function uploadImage(file: File): Promise<string> {
     throw new Error("File content does not match the declared image type");
   }
 
-  const supabase = requireSupabase();
   const fileExt = detectedType === "image/jpeg" ? "jpg" : detectedType.split("/")[1];
   const fileName = `${randomUUID()}.${fileExt}`;
-  const filePath = `public/${fileName}`;
+  const filePath = `${VEHICLE_IMAGE_OBJECT_PREFIX}${fileName}`;
 
-  const { error } = await supabase.storage.from(BUCKET_NAME).upload(filePath, file, {
-    cacheControl: "3600",
-    upsert: false,
-  });
+  const { error } = await getSupabaseStorageClient()
+    .from(VEHICLE_IMAGE_BUCKET)
+    .upload(filePath, file, { cacheControl: "3600", upsert: false });
 
   if (error) {
     throw new Error(`Failed to upload image: ${error.message}`);
   }
 
-  return getPublicUrl(filePath);
+  return `${VEHICLE_IMAGE_URL_PREFIX}${fileName}`;
 }
 
 export async function deleteImage(filePath: string): Promise<void> {
   await requireAdmin();
   await enforceRateLimit("image-delete", 50, 60 * 60);
-  if (!/^public\/[0-9a-f-]{36}\.(?:jpg|png|webp|gif)$/.test(filePath)) {
+  if (!isVehicleImagePath(filePath, VEHICLE_IMAGE_OBJECT_PREFIX)) {
     throw new Error("Invalid image path");
   }
-  const supabase = requireSupabase();
-  const { error } = await supabase.storage.from(BUCKET_NAME).remove([filePath]);
+  const { error } = await getSupabaseStorageClient().from(VEHICLE_IMAGE_BUCKET).remove([filePath]);
 
   if (error) {
     throw new Error(`Failed to delete image: ${error.message}`);
@@ -76,10 +70,4 @@ function detectImageType(bytes: Uint8Array): SupportedImageMimeType | null {
   if (ascii.startsWith("GIF87a") || ascii.startsWith("GIF89a")) return "image/gif";
   if (ascii.startsWith("RIFF") && ascii.slice(8, 12) === "WEBP") return "image/webp";
   return null;
-}
-
-function getPublicUrl(filePath: string): string {
-  const supabase = requireSupabase();
-  const { data } = supabase.storage.from(BUCKET_NAME).getPublicUrl(filePath);
-  return data.publicUrl;
 }

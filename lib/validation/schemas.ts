@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isVehicleImagePath, VEHICLE_IMAGE_URL_PREFIX } from "../vehicleImagePaths";
 
 export const uuidSchema = z
   .string()
@@ -55,17 +56,27 @@ export const partRequestCreateSchema = z.object({
   phone: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/),
 });
 
-export const vehicleYardCreateSchema = z.object({
+const vehicleYardFields = z.object({
   make: z.string().trim().min(1).max(100),
   model: z.string().trim().min(1).max(100),
   year: z.number().int().min(1900).max(new Date().getFullYear() + 1),
   trim: z.string().trim().min(1).max(100),
-  status: z.enum(["In_Yard", "Dismantled", "Scrapped"]).default("In_Yard"),
-  image: z.string().url().max(2048),
+  arrivedDate: z.iso.date().transform((date) => new Date(`${date}T00:00:00.000Z`)),
+  status: z.enum(["In_Yard", "Dismantled", "Scrapped"]),
+  image: z.union([
+    z.literal(""),
+    z.string().url().max(2048),
+    z.string().refine((value) => isVehicleImagePath(value, VEHICLE_IMAGE_URL_PREFIX)),
+  ]),
   color: z.string().trim().min(1).max(100),
 });
 
-export const vehicleYardUpdateSchema = vehicleYardCreateSchema.partial();
+export const vehicleYardCreateSchema = vehicleYardFields.extend({
+  arrivedDate: vehicleYardFields.shape.arrivedDate.optional(),
+  status: vehicleYardFields.shape.status.default("In_Yard"),
+});
+
+export const vehicleYardUpdateSchema = vehicleYardFields.partial();
 
 export const scrapValuationUpdateSchema = z.object({
   status: z.enum(["Pending", "Approved", "Rejected", "Completed"]).optional(),

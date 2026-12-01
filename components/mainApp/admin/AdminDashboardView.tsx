@@ -17,6 +17,7 @@ import AdminYardPanel from "./AdminYardPanel";
 import AdminPricesPanel from "./AdminPricesPanel";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 // ────────────────────────────────────────────────────────────
 // Tab definitions
@@ -90,7 +91,7 @@ export default function AdminDashboardView({ onRefreshTrigger }: AdminDashboardV
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="space-y-8"
+      className="@container space-y-8"
       id="admin-active-dashboard"
     >
       {/* Header */}
@@ -100,7 +101,10 @@ export default function AdminDashboardView({ onRefreshTrigger }: AdminDashboardV
             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
             Real-Time Cloud Connected Database Active
           </span>
-          <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight uppercase">
+          <h2
+            id="admin-dashboard-title"
+            className="text-2xl sm:text-3xl font-black text-white tracking-tight uppercase"
+          >
             CONTROL CENTER PANEL
           </h2>
           <p className="text-slate-400 text-xs sm:text-sm font-sans">
@@ -152,32 +156,49 @@ export default function AdminDashboardView({ onRefreshTrigger }: AdminDashboardV
       )}
 
       {/* Tab navigation */}
-      <div className="app-scrollbar flex overflow-x-auto bg-slate-950/50 p-1.5 rounded-2xl border border-white/5 whitespace-nowrap">
+      <div
+        role="group"
+        aria-labelledby="admin-dashboard-title"
+        className="flex flex-wrap gap-1.5 rounded-2xl border border-white/5 bg-slate-950/50 p-1.5"
+      >
         {TABS.map((tab) => {
           const count = tab.count ? getTabCount(tab.id) : null;
+          const isActive = activeSubTab === tab.id;
+
           return (
             <Button
               key={tab.id}
               id={`admin-tab-${tab.id}`}
+              type="button"
+              variant="ghost"
+              aria-pressed={isActive}
               onClick={() => handleTabChange(tab.id)}
-              className={`flex items-center space-x-2 px-5 py-2.5 rounded-xl text-xs font-bold uppercase transition-all font-mono tracking-wide cursor-pointer ${
-                activeSubTab === tab.id
+              className={cn(
+                "h-auto min-h-11 min-w-0 grow basis-full cursor-pointer rounded-xl px-2 py-2.5 text-center font-mono text-xs leading-tight font-bold tracking-wide whitespace-normal uppercase transition-colors hover:bg-white/5 hover:text-white focus-visible:border-red-400 focus-visible:ring-red-400/60",
+                "@2xs:basis-2/5 @lg:basis-[30%] @4xl:basis-0",
+                isActive
                   ? "bg-gradient-to-r from-red-600 to-pink-600 text-white shadow-lg"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              <span>{tab.label}</span>
-              {count !== null && (
-                <span
-                  className={`text-[9px] px-1.5 py-0.5 rounded-full font-black ${
-                    activeSubTab === tab.id
-                      ? "bg-white text-slate-950"
-                      : "bg-white/10 text-slate-300"
-                  }`}
-                >
-                  {count}
-                </span>
+                  : "text-slate-400"
               )}
+            >
+              <span className="min-w-0 wrap-anywhere">
+                {tab.label}
+                {count !== null && (
+                  <>
+                    {" "}
+                    <span
+                      className={cn(
+                        "inline-block rounded-full px-1.5 py-1 align-middle text-[9px] leading-none font-black whitespace-nowrap tabular-nums",
+                        isActive
+                          ? "bg-white text-slate-950"
+                          : "bg-white/10 text-slate-300"
+                      )}
+                    >
+                      {count}
+                    </span>
+                  </>
+                )}
+              </span>
             </Button>
           );
         })}
@@ -251,6 +272,7 @@ export default function AdminDashboardView({ onRefreshTrigger }: AdminDashboardV
                 vehicles={data.vehicles}
                 actionLoading={data.actionLoading}
                 onUpdateStatus={data.handleUpdateYardStatus}
+                onUpdate={data.handleUpdateYardVehicle}
                 onDelete={data.handleDeleteYardVehicle}
                 onAdd={data.handleAddYardVehicle}
               />

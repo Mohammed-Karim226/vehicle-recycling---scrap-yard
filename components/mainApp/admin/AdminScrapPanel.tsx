@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useCallback, memo } from "react";
 import { Search, Save, RefreshCw, Trash2 } from "lucide-react";
 import type { ScrapValuationResult } from "@/types/types";
+import { formatDateTime } from "@/lib/formatDateTime";
 import {
   Select,
   SelectContent,
@@ -73,7 +74,7 @@ const QuoteRowCard = memo(function QuoteRowCard({
             Postcode: {quote.postcode}
           </span>
           <span className="text-[10px] text-slate-500 font-mono">
-            {quote.timestamp ? new Date(quote.timestamp).toLocaleString() : "—"}
+            {formatDateTime(quote.timestamp)}
           </span>
         </div>
 
